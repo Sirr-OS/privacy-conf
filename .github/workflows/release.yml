@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.2.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,35 +17,42 @@ permissions:
 jobs:
   build-arm64:
     runs-on: ubuntu-latest
+    env:
+      # Tag from the web form, or from the pushed tag
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid tag: $TAG (expected vX.Y.Z)"; exit 1; }
+
       - name: Install dependencies
         run: |
           sudo apt update
-          sudo apt install -y build-essential dpkg-dev fakeroot
+          sudo apt install -y dpkg-dev fakeroot
+
+      - name: Set package version from tag
+        run: |
+          sed -i "s/^Version:.*/Version: ${TAG#v}/" DEBIAN/control
+          grep '^Version:' DEBIAN/control
 
       - name: Fix permissions
-        run: |
-          chmod 0755 DEBIAN/postinst
-
-      - name: Clean package tree
-        run: |
-          rm -f README.md
-          rm -rf .git
-          rm -rf .github
+        run: chmod 0755 DEBIAN/postinst
 
       - name: Build .deb package
         run: |
-          dpkg-deb --build . privacy-conf_${GITHUB_REF_NAME}_all.deb
-          ls -lh privacy-conf_${GITHUB_REF_NAME}_all.deb
+          mkdir -p /tmp/pkg
+          rsync -a --exclude README.md --exclude .git --exclude .github ./ /tmp/pkg/
+          fakeroot dpkg-deb --build /tmp/pkg "privacy-conf_${TAG}_all.deb"
+          ls -lh "privacy-conf_${TAG}_all.deb"
 
-      - name: Upload .deb to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
+      - name: Create tag and GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          files: privacy-conf_${{ github.ref_name }}_all.deb
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ env.TAG }}
+          files: privacy-conf_${{ env.TAG }}_all.deb
