@@ -28,8 +28,7 @@
 ##
 ## Remove the leading # first to enable this; lines starting with # are ignored.
 
-server_names = ['adguard-dns-unfiltered-doh']
-
+server_names = ['mullvad-doh', 'adguard-dns-unfiltered-doh', 'cloudflare', 'quad9-doh-ip4-port443-nofilter-pri']
 
 ## List of local addresses and ports to listen to. Can be IPv4 and/or IPv6.
 ## Example with both IPv4 and IPv6:
